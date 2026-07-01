@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Доставка Тест</title>
+    <style>
+        body { font-family: sans-serif; background: #f4f4f5; padding: 15px; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; }
+        .block { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .product { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f0f0f0; }
+        button { border: none; cursor: pointer; border-radius: 8px; font-weight: bold; padding: 10px; }
+        .add-btn { background: #007bff; color: white; }
+        .submit-btn { width: 100%; background: #28a745; color: white; font-size: 16px; padding: 12px; }
+        .admin-btn { background: #6c757d; color: white; padding: 5px 10px; font-size: 12px; }
+        .cart-item { display: flex; justify-content: space-between; margin-bottom: 8px; background: #f8f9fa; padding: 8px; border-radius: 6px; }
+        input, textarea { width: 100%; padding: 10px; margin: 8px 0 15px 0; box-sizing: border-box; border: 1px solid #e1e1e1; border-radius: 8px; }
+        #admin-panel { display: none; background: #fff3cd; padding: 15px; border-radius: 12px; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div style="text-align: right; margin-bottom: 10px;">
+        <button class="admin-btn" onclick="toggleAdmin()">⚙️ Адмінка</button>
+    </div>
+
+    <!-- АДМІНКА -->
+    <div id="admin-panel">
+        <h3>Панель адміністратора</h3>
+        <form onsubmit="addNewProduct(event)">
+            <input type="text" id="newProdName" required placeholder="Назва товару">
+            <input type="number" id="newProdPrice" required placeholder="Ціна (грн)">
+            <button type="submit" class="submit-btn" style="background: #ffc107; color: black;">Додати товар</button>
+        </form>
+        <div id="admin-products-list" style="margin-top:15px;"></div>
+    </div>
+
+    <!-- МЕНЮ -->
+    <div class="block">
+        <h2>📋 Меню доставки</h2>
+        <div id="menu-container"></div>
+    </div>
+
+    <!-- КОШИК -->
+    <div class="block">
+        <h2>🛒 Ваше замовлення</h2>
+        <div id="cart-items">Кошик порожній</div>
+        <div style="font-weight: bold; margin: 15px 0;">Разом: <span id="total-price">0</span> грн</div>
+
+        <!-- Обычная кнопка вместо формы, чтобы исключить любые ошибки отправки формы -->
+        <label>Ваше ім'я:</label>
+        <input type="text" id="userName" placeholder="Іван" value="Клієнт">
+        
+        <label>Телефон:</label>
+        <input type="tel" id="userPhone" placeholder="Телефон" value="+380">
+        
+        <label>Адреса:</label>
+        <textarea id="userAddress" rows="3" placeholder="Адреса доставки">Тестова адреса</textarea>
+        
+        <button onclick="sendOrder()" class="submit-btn">Оформити замовлення</button>
+    </div>
+</div>
+
+<script>
+    // === ⚠️ ВПИШИ СВОЇ ДАНІ СЮДИ ===
+    const TELEGRAM_TOKEN = 'СЮДИ_ВСТАВ_ТОКЕН_ВІД_BOTFATHER';
+    const TELEGRAM_CHAT_ID = 'СЮДИ_ВСТАВ_СВІЙ_ID_ВІД_USERINFOBOT';
+    const ADMIN_PASSWORD = '1111';
+    // ==================================
+
+    let products = JSON.parse(localStorage.getItem('dev_prod')) || [];
+    let cart = [];
+
+    renderMenu();
+
+    function toggleAdmin() {
+        const p = document.getElementById('admin-panel');
+        if (p.style.display === 'block') { p.style.display = 'none'; } 
+        else {
+            let pass = prompt('Пароль:');
+            if (pass === ADMIN_PASSWORD) { p.style.display = 'block'; renderAdmin(); }
+            else if (pass !== null) alert('Невірний пароль!');
+        }
+    }
+
+    function addNewProduct(e) {
+        e.preventDefault();
+        let name = document.getElementById('newProdName').value;
+        let price = parseInt(document.getElementById('newProdPrice').value);
+        products.push({ id: Date.now(), name, price });
+        localStorage.setItem('dev_prod', JSON.stringify(products));
+        document.getElementById('newProdName').value = '';
+        document.getElementById('newProdPrice').value = '';
+        renderMenu(); renderAdmin();
+    }
+
+    function renderMenu() {
+        let c = document.getElementById('menu-container');
+        if (products.length === 0) { c.innerHTML = '<p style="color:#999;">Меню порожнє. Додайте товари в адмінці!</p>'; return; }
+        c.innerHTML = '';
+        products.forEach(p => {
+            c.innerHTML += `<div class="product"><div><b>${p.name}</b> — ${p.price} грн</div><button class="add-btn" onclick="addToCart('${p.name}', ${p.price})">+ Кошик</button></div>`;
+        });
+    }
+
+    function renderAdmin() {
+        let c = document.getElementById('admin-products-list');
+        c.innerHTML = '';
+        products.forEach(p => {
+            c.innerHTML += `<div style="margin-bottom:5px;">${p.name} (${p.price} грн)</div>`;
+        });
+    }
+
+    function addToCart(name, price) {
+        let item = cart.find(i => i.name === name);
+        if (item) item.count++; else cart.push({ name, price, count: 1 });
+        updateCart();
+    }
+
+    function updateCart() {
+        let cc = document.getElementById('cart-items');
+        let tp = document.getElementById('total-price');
+        if (cart.length === 0) { cc.innerHTML = 'Кошик порожній'; tp.innerText = '0'; return; }
+        cc.innerHTML = ''; let t = 0;
+        cart.forEach(item => {
+            t += item.price * item.count;
+            cc.innerHTML += `<div class="cart-item"><span>${item.name} x${item.count}</span><span>${item.price * item.count} грн</span></div>`;
+        });
+        tp.innerText = t;
+    }
+
+    function sendOrder() {
+        // Проверяем саму кнопку — работает ли клик
+        alert('Кнопка натиснута! Пробуємо відправити в Телеграм...');
+
+        let n = document.getElementById('userName').value;
+        let p = document.getElementById('userPhone').value;
+        let a = document.getElementById('userAddress').value;
+        let t = document.getElementById('total-price').innerText;
+
+        let items = cart.length > 0 ? cart.map(i => `• ${i.name} x${i.count}`).join('\n') : 'Тестовий товар';
+        let txt = `🔔 <b>ЗАМОВЛЕННЯ!</b>\n\n👤 Ім'я: ${n}\n📞 Тел: ${p}\n📍 Адреса: ${a}\n\n🛒 Товари:\n${items}\n\n💰 Разом: ${t} грн`;
+
+        let url = `https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage`;
+
+        fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: txt, parse_mode: 'HTML' })
+        })
+        .then(res => {
+            if (res.ok) {
+                alert('Успішно! Замовлення надіслано в чат.');
+                cart = []; updateCart();
+            } else {
+                res.json().then(err => alert('Помилка від ТГ: ' + err.description));
+            }
+        })
+        .catch(err => alert('Помилка мережі (інтернету): ' + err.message));
+    }
+</script>
+</body>
+</html>
